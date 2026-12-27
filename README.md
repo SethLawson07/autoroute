@@ -331,7 +331,7 @@ Le serveur n'écoute que sur ta machine (`127.0.0.1`), en lecture seule, et la p
 - Le routage ajoute un appel payant et quelques secondes (environ 1 à 7 s selon l'orchestrateur, dans nos essais).
 - Chaque orchestrateur a 20 s pour répondre, avec une relance au plus : au-delà, l'orchestrateur de secours prend le relais. Dans le pire cas (les 3 orchestrateurs trop lents), le routage peut donc prendre environ 2 minutes avant le repli sur un modèle découvert.
 - Les modèles découverts sont gardés en mémoire 5 minutes : un nouveau modèle d'un fournisseur peut mettre jusqu'à 5 minutes à apparaître. Un changement de clé API, de `AUTOROUTE_MODE` ou de `.autoroute/config.yaml` est pris en compte tout de suite (avec `config=discover_config()`, seulement au prochain `discover_config()`). Un fournisseur qui ne répond pas pendant la découverte est écarté jusqu'à la suivante, soit 5 minutes au plus.
-- Un fournisseur peut lister un modèle que ta clé ne peut pas appeler : s'il est choisi, les replis prennent le relais.
+- Un fournisseur peut lister un modèle que ta clé ne peut pas appeler : s'il est choisi, les replis prennent le relais. Pour Gemini, Autoroute écarte à la découverte les modèles retirés que Google liste encore (vérification par `countTokens`, sans génération et sans envoyer ton prompt).
 - Un seul choix par prompt : pas de re-routage à chaque étape d'un agent.
 - Aucune vérification des capacités du modèle choisi (appel d'outils, vision).
 - Pas encore de calcul de coût ni de mesure du gain.

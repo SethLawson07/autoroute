@@ -1,3 +1,4 @@
+import httpx
 import pytest
 
 from helpers import write_config
@@ -37,6 +38,50 @@ def test_openai_filter_keeps_only_chat_models(monkeypatch):
     assert catalog.list_chat_models("openai") == ["gpt-4o", "o3"]
 
 
+def fake_count_tokens(monkeypatch, answers):
+    """Simule countTokens : `answers` donne un statut HTTP ou une exception par modèle (200 sinon)."""
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+    calls = []
+
+    def post(self, url, **kwargs):
+        name = url.split("/models/")[1].removesuffix(":countTokens")
+        calls.append(name)
+        answer = answers.get(name, 200)
+        if isinstance(answer, Exception):
+            raise answer
+        return httpx.Response(answer, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx.Client, "post", post)
+    return calls
+
+
+def test_gemini_retired_models_are_dropped(monkeypatch):
+    # Listés par Google mais « no longer available to new users » : 404 à l'appel.
+    monkeypatch.setattr(
+        catalog, "list_models", lambda p: ["gemini-2.5-flash", "gemini-3.8-flash", "gemini-4-argon"]
+    )
+    fake_count_tokens(monkeypatch, {"gemini-2.5-flash": 404, "gemini-4-argon": 404})
+    assert catalog.list_chat_models("google_genai") == ["gemini-3.8-flash"]
+
+
+@pytest.mark.parametrize("answer", [401, 429, 500, httpx.ReadTimeout("slow"), httpx.ConnectError("down")])
+def test_gemini_model_is_kept_when_the_check_fails(monkeypatch, answer):
+    # Une panne ou un quota ne doit pas vider la liste : seul un 404 écarte un modèle.
+    monkeypatch.setattr(catalog, "list_models", lambda p: ["gemini-3.8-flash"])
+    fake_count_tokens(monkeypatch, {"gemini-3.8-flash": answer})
+    assert catalog.list_chat_models("google_genai") == ["gemini-3.8-flash"]
+
+
+@pytest.mark.parametrize("provider, name", [
+    ("openai", "gpt-4o"), ("anthropic", "claude-haiku-5-5"), ("mistralai", "mistral-small-latest"),
+])
+def test_other_providers_are_not_checked(monkeypatch, provider, name):
+    monkeypatch.setattr(catalog, "list_models", lambda p: [name])
+    calls = fake_count_tokens(monkeypatch, {name: 404})
+    assert catalog.list_chat_models(provider) == [name]
+    assert calls == []
+
+
 def test_gemini_filter_drops_latest_aliases(monkeypatch):
     # Les alias « -latest » de Gemini répondent 404 via LangChain : ni orchestrateur ni choix final.
     monkeypatch.setattr(
@@ -44,6 +89,7 @@ def test_gemini_filter_drops_latest_aliases(monkeypatch):
         "list_models",
         lambda provider: ["gemini-3.8-flash", "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-pro-latest"],
     )
+    fake_count_tokens(monkeypatch, {})
     assert catalog.list_chat_models("google_genai") == ["gemini-3.8-flash"]
 
 
