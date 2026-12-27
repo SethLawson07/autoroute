@@ -331,7 +331,7 @@ The server only listens on your machine (`127.0.0.1`), read-only, and the page l
 - Routing adds one paid call and a few seconds (about 1 to 7 s depending on the orchestrator, in our tests).
 - Each orchestrator has 20 s to answer, with at most one retry: beyond that, the backup orchestrator takes over. In the worst case (all 3 orchestrators too slow), routing can therefore take about 2 minutes before falling back to a discovered model.
 - Discovered models are kept in memory for 5 minutes: a provider's new model can take up to 5 minutes to show up. A change of API key, `AUTOROUTE_MODE` or `.autoroute/config.yaml` takes effect immediately (with `config=discover_config()`, only on the next `discover_config()`). A provider that doesn't answer during discovery is left out until the next one, so for 5 minutes at most.
-- A provider may list a model your key cannot call: if it is chosen, the fallbacks take over.
+- A provider may list a model your key cannot call: if it is chosen, the fallbacks take over. For Gemini, Autoroute drops at discovery the retired models Google still lists (checked with `countTokens`, which generates nothing and never sends your prompt).
 - One choice per prompt: no re-routing at each step of an agent.
 - No check of the chosen model's capabilities (tool calling, vision).
 - No cost calculation or savings measurement yet.

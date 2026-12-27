@@ -1,6 +1,7 @@
 import json
 import logging
 import re
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
@@ -105,6 +106,32 @@ def _dedupe_dated(ids: list[str]) -> list[str]:
     return sorted(base if base in group else max(group) for base, group in groups.items())
 
 
+def _drop_retired_gemini(ids: list[str]) -> list[str]:
+    """Écarte les modèles que Google liste encore mais refuse à l'appel (404).
+
+    `countTokens` renvoie le même 404 que l'appel final, sans rien générer. Toute autre
+    erreur (quota, panne, lenteur) garde le modèle : elle ne dit pas qu'il est retiré.
+    """
+    if not ids:
+        return ids
+
+    with httpx.Client(headers={"x-goog-api-key": get_api_key("google_genai")}, timeout=5) as client:
+
+        def retired(name: str) -> bool:
+            try:
+                r = client.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{name}:countTokens",
+                    json={"contents": [{"parts": [{"text": "Hi"}]}]},
+                )
+            except httpx.HTTPError:
+                return False
+            return r.status_code == 404
+
+        with ThreadPoolExecutor(max_workers=30) as pool:
+            dead = list(pool.map(retired, ids))
+    return [i for i, is_dead in zip(ids, dead) if not is_dead]
+
+
 def list_chat_models(provider: str) -> list[str]:
     try:
         ids = list_models(provider)
@@ -124,6 +151,7 @@ def list_chat_models(provider: str) -> list[str]:
             i for i in ids
             if i.startswith("gemini") and not any(x in i for x in _GEMINI_EXCLUDE)
         ]
+        ids = _drop_retired_gemini(ids)
     return _dedupe_dated(ids)
 
 
