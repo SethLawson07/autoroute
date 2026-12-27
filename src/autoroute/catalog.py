@@ -17,7 +17,10 @@ _OPENAI_CHAT = ("gpt-", "chatgpt-", "o1", "o3", "o4")
 _OPENAI_EXCLUDE = (
     "audio", "realtime", "image", "tts", "transcribe", "embedding",
     "moderation", "search", "instruct", "whisper", "dall-e", "codex",
+    "live",  # gpt-live-* : listés par l'API, refusés par /v1/chat/completions (404)
 )
+# Les « -pro » (gpt-5-pro, gpt-5.5-pro…) n'existent que sur /v1/responses : 404 en chat.
+_OPENAI_EXCLUDE_TOKENS = ("pro",)
 
 _GEMINI_EXCLUDE = (
     "embedding", "imagen", "tts", "image", "live", "audio",
@@ -116,7 +119,9 @@ def list_chat_models(provider: str) -> list[str]:
     if provider == "openai":
         ids = [
             i for i in ids
-            if i.startswith(_OPENAI_CHAT) and not any(x in i for x in _OPENAI_EXCLUDE)
+            if i.startswith(_OPENAI_CHAT)
+            and not any(x in i for x in _OPENAI_EXCLUDE)
+            and not any(t in i.split("-") for t in _OPENAI_EXCLUDE_TOKENS)
         ]
 
     if provider == "google_genai":

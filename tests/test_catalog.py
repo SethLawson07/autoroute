@@ -37,6 +37,20 @@ def test_openai_filter_keeps_only_chat_models(monkeypatch):
     assert catalog.list_chat_models("openai") == ["gpt-4o", "o3"]
 
 
+def test_openai_filter_drops_models_without_chat_completions(monkeypatch):
+    # Listés par l'API d'OpenAI mais refusés par /v1/chat/completions (404), donc
+    # inutilisables par LangChain : test du 2026-11-22, gpt-5.5-pro choisi puis échec de l'agent.
+    monkeypatch.setattr(
+        catalog,
+        "list_models",
+        lambda provider: [
+            "gpt-5.5", "gpt-5.5-pro", "gpt-5-pro-2025-10-06", "o3-pro",
+            "gpt-live-1", "gpt-live-1.1", "gpt-5.4-mini",
+        ],
+    )
+    assert catalog.list_chat_models("openai") == ["gpt-5.4-mini", "gpt-5.5"]
+
+
 def test_gemini_filter_drops_latest_aliases(monkeypatch):
     # Les alias « -latest » de Gemini répondent 404 via LangChain : ni orchestrateur ni choix final.
     monkeypatch.setattr(
