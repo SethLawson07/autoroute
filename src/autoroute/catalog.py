@@ -19,8 +19,9 @@ _OPENAI_EXCLUDE = (
     "moderation", "search", "instruct", "whisper", "dall-e", "codex",
     "live",  # gpt-live-* : listés par l'API, refusés par /v1/chat/completions (404)
 )
-# Les « -pro » (gpt-5-pro, gpt-5.5-pro…) n'existent que sur /v1/responses : 404 en chat.
-_OPENAI_EXCLUDE_TOKENS = ("pro",)
+# N'existent que sur /v1/responses, et LangChain ne les y envoie pas : 404. Les gpt-5*-pro
+# y sont envoyés (langchain-openai >= 1.6.1) : ils restent découverts.
+_OPENAI_EXCLUDE_PREFIXES = ("o1-pro", "o3-pro")
 
 _GEMINI_EXCLUDE = (
     "embedding", "imagen", "tts", "image", "live", "audio",
@@ -121,7 +122,7 @@ def list_chat_models(provider: str) -> list[str]:
             i for i in ids
             if i.startswith(_OPENAI_CHAT)
             and not any(x in i for x in _OPENAI_EXCLUDE)
-            and not any(t in i.split("-") for t in _OPENAI_EXCLUDE_TOKENS)
+            and not i.startswith(_OPENAI_EXCLUDE_PREFIXES)
         ]
 
     if provider == "google_genai":
