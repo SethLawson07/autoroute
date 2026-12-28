@@ -11,6 +11,7 @@ dist/
 site/
 # Notes de travail privées (consignes pour Claude Code, feuille de route)
 /.claude/
+/.steer/
 /claude.md
 /CLAUDE.md
 /DEVELOPMENT.md
