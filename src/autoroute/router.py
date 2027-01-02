@@ -1,6 +1,8 @@
 import hashlib
 import logging
 import time
+from concurrent.futures import Future
+from threading import Lock
 from uuid import uuid4
 
 from langchain.chat_models import init_chat_model
@@ -26,6 +28,8 @@ DISCOVERY_TTL = 300  # secondes
 
 # clé (mode, fichier de config, clés API) → (instant de la découverte, Config)
 _discovery_cache: dict[tuple, tuple[float, Config]] = {}
+_discovery_lock = Lock()
+_in_flight: dict[tuple, Future[Config]] = {}
 
 # Pas de NullHandler : sans configuration, Python affiche quand même les WARNING sur stderr.
 logger = logging.getLogger(__name__)
@@ -196,12 +200,33 @@ def _cache_key(mode: str) -> tuple:
 def _cached_discovery(mode: str) -> Config:
     """discover_config(mode), gardé DISCOVERY_TTL secondes. Les échecs ne sont pas gardés."""
     key = _cache_key(mode)
-    hit = _discovery_cache.get(key)
-    if hit and time.monotonic() - hit[0] < DISCOVERY_TTL:
-        return hit[1]
-    config = discover_config(mode=mode)
-    _discovery_cache.clear()  # une seule entrée : l'ancienne clé ne servira plus
-    _discovery_cache[key] = (time.monotonic(), config)
+    with _discovery_lock:
+        hit = _discovery_cache.get(key)
+        if hit and time.monotonic() - hit[0] < DISCOVERY_TTL:
+            return hit[1]
+        flight = _in_flight.get(key)
+        leader = flight is None
+        if leader:
+            flight = Future()
+            _in_flight[key] = flight
+
+    # Ne pas bloquer les autres modes ou configurations pendant les appels réseau.
+    if not leader:
+        return flight.result()
+
+    try:
+        config = discover_config(mode=mode)
+    except BaseException as exc:
+        with _discovery_lock:
+            del _in_flight[key]
+        flight.set_exception(exc)
+        raise
+
+    with _discovery_lock:
+        _discovery_cache.clear()  # une seule entrée, comme avant
+        _discovery_cache[key] = (time.monotonic(), config)
+        del _in_flight[key]
+    flight.set_result(config)
     return config
 
 

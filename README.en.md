@@ -28,7 +28,7 @@ Autoroute does **not** call the model: it returns an object whose `r.model` is t
 
 ![How Autoroute works](https://raw.githubusercontent.com/SethLawson07/autoroute/main/assets/how-it-works.en.svg)
 
-1. **Discovery**: Autoroute queries the model-listing API of every provider whose key is set, and keeps the chat models. There is no model list to maintain. The list is kept in memory for 5 minutes: later `route()` calls don't fetch it again, and discovery only runs again on the first `route()` after that delay. Each `autoroute` command starts a new process, so it always runs discovery. To choose when discovery happens yourself, see [`discover_config()`](#choosing-when-models-are-discovered).
+1. **Discovery**: Autoroute queries the model-listing API of every provider whose key is set, and keeps the chat models. There is no model list to maintain. The list is kept in memory for 5 minutes: later `route()` calls don't fetch it again, and discovery only runs again on the first `route()` after that delay. Concurrent `route()` calls in the same process share one discovery request per provider when their discovery settings match. Each `autoroute` command starts a new process, so it always runs discovery. To choose when discovery happens yourself, see [`discover_config()`](#choosing-when-models-are-discovered).
 2. **Routing**: an **orchestrator**, a lightweight model picked automatically among your models to keep routing fast and cheap (or the one you choose in `.autoroute/config.yaml`), receives your prompt and that list. It returns the sufficient model for the task, up to 2 fallbacks, and the reason for its choice. Its answer is restricted to the discovered models.
 3. **Logging**: every decision is written to a JSONL log.
 

@@ -1,6 +1,8 @@
 import json
 import logging
 import warnings
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 
 import httpx
 import pytest
@@ -386,6 +388,43 @@ def test_discovery_is_cached_between_routes(counted_discovery):
     route("Tâche 1")
     route("Tâche 2")
     assert len(counted_discovery) == 1
+
+
+def test_concurrent_discovery_shares_only_the_same_key(config, monkeypatch):
+    import autoroute.router as router
+
+    started, second_key, release = Event(), Event(), Event()
+    calls = []
+    cache_key = router._cache_key
+
+    def observed_key(mode):
+        key = cache_key(mode)
+        if mode == "all" and started.is_set():
+            second_key.set()
+        return key
+
+    def discover(mode):
+        calls.append(mode)
+        if mode == "all":
+            started.set()
+            assert release.wait(5)
+        return config.model_copy(update={"mode": mode})
+
+    monkeypatch.setattr(router, "_cache_key", observed_key)
+    monkeypatch.setattr(router, "discover_config", discover)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        first = pool.submit(router._cached_discovery, "all")
+        try:
+            assert started.wait(5)
+            second = pool.submit(router._cached_discovery, "all")
+            assert second_key.wait(5)
+            # Un autre mode doit avancer sans attendre la fin du premier.
+            other = pool.submit(router._cached_discovery, "anthropic")
+            assert other.result(timeout=5).mode == "anthropic"
+        finally:
+            release.set()
+        assert first.result().mode == second.result().mode == "all"
+    assert calls.count("all") == 1
 
 
 def test_discovery_cache_expires(counted_discovery, monkeypatch):
